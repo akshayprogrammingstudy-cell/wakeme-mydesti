@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">WakeMe</string>
+    <string name="channel_alarm_name">WakeMe Alarms</string>
+    <string name="channel_alarm_desc">Full-screen wake-up alarms and destination alerts</string>
+    <string name="channel_tracking_name">GPS Destination Sentinel</string>
+    <string name="channel_tracking_desc">Active location monitoring for destination wake-up alarms</string>
+</resources>
