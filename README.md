@@ -4,7 +4,10 @@ WakeMe is a native Android app that wakes commuters near a saved destination. It
 
 ## Download & Install (APK)
 
-Download `WakeMe-debug.apk` from the **Releases** section of this repository (or build it locally below), open it on your Android device (Android 8.0+), and allow installing from unknown sources if prompted.
+- **[Download WakeMe-debug.apk (v1.0.0)](https://github.com/akshayprogrammingstudy-cell/wakeme-mydesti/releases/download/v1.0.0/WakeMe-debug.apk)**
+- [View Release v1.0.0 on GitHub](https://github.com/akshayprogrammingstudy-cell/wakeme-mydesti/releases/tag/v1.0.0)
+
+Open the downloaded APK on your Android device (Android 8.0+), and allow installing from unknown sources if prompted.
 
 ## Build
 
