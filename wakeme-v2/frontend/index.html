@@ -39,16 +39,17 @@
         <span id="status-dot" class="status-dot" title="System status"></span>
       </div>
       <div class="map-top-actions">
+        <button id="top-auth-btn" class="fab-pill auth" title="Sign in or manage account">Sign In</button>
         <button id="theme-btn" class="fab-pill" title="Toggle Day / Night mode">Night</button>
         <button id="sos-btn" class="fab-pill sos" title="Emergency dialer">SOS</button>
       </div>
     </div>
 
-    <!-- Floating Pickup / Your Location pill over map (Rapido style, ZERO lat/lon) -->
-    <div id="location-pill" class="location-pill">
+    <!-- Compact GPS status pill (tappable to recenter — no confusing highway name) -->
+    <button id="location-pill" class="location-pill" type="button" title="Tap to recenter on your location">
       <span class="loc-dot"></span>
-      <span id="location-pill-text">Locating your current spot…</span>
-    </div>
+      <span id="location-pill-text">Your location</span>
+    </button>
 
     <!-- Floating GPS recenter button -->
     <button id="recenter-gps-btn" class="fab-gps" title="Locate my GPS" aria-label="Locate my GPS">
@@ -59,21 +60,20 @@
       </svg>
     </button>
 
-    <!-- Active Monitoring Strip (shows while tracking/simulating an armed stop) -->
+    <!-- Active Trip Banner positioned cleanly near top (never clipped by bottom sheet!) -->
     <div id="active-trip-banner" class="trip-banner hidden">
       <div class="trip-banner-left">
-        <canvas id="trip-radar-canvas" width="44" height="44"></canvas>
+        <canvas id="trip-radar-canvas" width="40" height="40"></canvas>
         <div>
           <div class="trip-distance-row">
             <strong id="trip-distance">--</strong>
             <span id="trip-eta" class="trip-eta">--</span>
           </div>
-          <div id="trip-name" class="trip-name">Monitoring destination…</div>
+          <div id="trip-name" class="trip-name">Tracking destination…</div>
         </div>
       </div>
       <div class="trip-banner-actions">
-        <button id="trip-sim-btn" class="pill-btn ghost">Sim</button>
-        <button id="trip-stop-mon-btn" class="pill-btn ghost">Pause</button>
+        <button id="trip-stop-mon-btn" class="pill-btn ghost" title="Stop live GPS tracking">Stop GPS</button>
       </div>
     </div>
 
@@ -137,8 +137,8 @@
 
       <!-- Recent & Saved places list -->
       <div class="sheet-section-head">
-        <span>Recent &amp; Saved</span>
-        <button id="home-sim-btn" class="text-link">Simulate Trip</button>
+        <span id="home-list-label">Recent &amp; Saved</span>
+        <span id="sync-badge" class="sync-badge">Local mode</span>
       </div>
       <div id="home-places-list" class="places-list"></div>
     </section>
@@ -238,13 +238,14 @@
 
         <!-- Test Wake Experience -->
         <div class="settings-card">
-          <h3>Test Wake-Up Alarm</h3>
-          <p class="muted">Preview ringtone, dismissal challenge, and Stop Alarm button.</p>
+          <h3>Test Alarm &amp; Demo Move</h3>
+          <p class="muted">Test the wake alarm anytime, or run Demo Move to watch your marker move along the route line into the wake radius without traveling.</p>
           <div class="btn-row-3">
             <button class="btn-outline" data-test-challenge="NONE">Standard</button>
             <button class="btn-outline" data-test-challenge="MATH">Math</button>
             <button class="btn-outline" data-test-challenge="SHAKE">Shake</button>
           </div>
+          <button id="settings-demo-move-btn" class="btn-outline btn-block" style="margin-bottom:8px;">Start Demo Move (Test Route)</button>
           <button id="settings-spotify-btn" class="btn-spotify-link">Open Spotify App</button>
         </div>
 
@@ -295,6 +296,12 @@
           <path d="M18 6 6 18M6 6l12 12"/>
         </svg>
       </button>
+    </div>
+
+    <!-- Shortcut banner when setting Home / Work -->
+    <div id="search-shortcut-banner" class="shortcut-banner hidden">
+      <span id="search-shortcut-banner-text">Choose your Home address</span>
+      <button id="cancel-shortcut-btn" class="text-link" type="button">Cancel</button>
     </div>
 
     <!-- Shortcut strip inside search screen (Screenshot 1) -->

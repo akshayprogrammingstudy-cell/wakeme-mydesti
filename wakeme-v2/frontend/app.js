@@ -192,7 +192,8 @@
   // -------------------------------------------------------------------------
   // Full-screen Leaflet Map (OpenStreetMap — no lat/lon shown anywhere!)
   // -------------------------------------------------------------------------
-  let map, userMarker, userCircle, targetMarker, targetCircle;
+  let map, userMarker, userCircle, targetMarker, targetCircle, routeLine, routeFallbackLine;
+  let lastRouteKey = "";
   function initMap() {
     map = L.map("leaflet-map", { zoomControl: false }).setView([13.0827, 80.2707], 12);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -206,16 +207,77 @@
       try {
         const rev = await api(`/api/places/reverse?lat=${lat}&lon=${lng}`);
         openConfigSheet({
-          name: rev.name || "Selected Stop",
+          name: state.pendingShortcutLabel || rev.name || "Selected Stop",
           address: rev.address || "Pinned location",
           latitude: lat,
           longitude: lng,
-          destinationType: suggestDestType(rev.address || rev.name) || "Other",
+          destinationType: state.pendingShortcutLabel === "Home" ? "Home"
+            : state.pendingShortcutLabel === "Work" ? "Workplace"
+            : suggestDestType(rev.address || rev.name) || "Other",
         });
+        clearPendingShortcut();
       } catch {
-        openConfigSheet({ name: "Selected Stop", address: "Pinned location", latitude: lat, longitude: lng });
+        openConfigSheet({
+          name: state.pendingShortcutLabel || "Selected Stop",
+          address: "Pinned location",
+          latitude: lat,
+          longitude: lng,
+          destinationType: state.pendingShortcutLabel === "Home" ? "Home"
+            : state.pendingShortcutLabel === "Work" ? "Workplace" : "Other",
+        });
+        clearPendingShortcut();
       }
     });
+  }
+
+  function clearRouteLine() {
+    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    if (routeFallbackLine) { map.removeLayer(routeFallbackLine); routeFallbackLine = null; }
+    lastRouteKey = "";
+  }
+
+  async function drawRouteLine(fromLat, fromLon, toLat, toLon) {
+    if (!map) return;
+    const directPts = [[fromLat, fromLon], [toLat, toLon]];
+    if (routeFallbackLine) {
+      routeFallbackLine.setLatLngs(directPts);
+    } else {
+      routeFallbackLine = L.polyline(directPts, {
+        color: "#0b57d0",
+        weight: 4,
+        opacity: 0.55,
+        dashArray: "8 8",
+      }).addTo(map);
+    }
+
+    const key = `${fromLat.toFixed(3)},${fromLon.toFixed(3)}->${toLat.toFixed(3)},${toLon.toFixed(3)}`;
+    if (key === lastRouteKey) return;
+    lastRouteKey = key;
+
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const data = await res.json();
+      const coords = data?.routes?.[0]?.geometry?.coordinates;
+      if (!coords || !coords.length) return;
+      const latLngs = coords.map((c) => [c[1], c[0]]);
+      if (routeLine) {
+        routeLine.setLatLngs(latLngs);
+      } else {
+        routeLine = L.polyline(latLngs, {
+          color: "#0b57d0",
+          weight: 5,
+          opacity: 0.9,
+        }).addTo(map);
+      }
+      if (routeFallbackLine) {
+        map.removeLayer(routeFallbackLine);
+        routeFallbackLine = null;
+      }
+    } catch {
+      // Keep clean dashed direct line fallback if OSRM is unavailable.
+    }
   }
 
   function previewPin(lat, lon, radius, pan = true) {
@@ -238,30 +300,37 @@
 
   async function locateMyGps(center = true, openSheetIfRequested = false) {
     if (!navigator.geolocation) {
-      $("location-pill-text").textContent = "Tap the map to pick your stop";
+      $("location-pill-text").textContent = "Tap map to pick a stop";
       showToast("GPS unavailable in this browser — tap the map instead.");
       return;
     }
-    $("location-pill-text").textContent = "Finding your current location…";
+    $("location-pill-text").textContent = "Finding GPS…";
     const onPos = async (pos) => {
       const { latitude, longitude, accuracy } = pos.coords;
       updateUserDot(latitude, longitude, accuracy);
+      $("location-pill-text").textContent = `Your location (±${Math.round(accuracy || 25)}m)`;
       if (center) map.setView([latitude, longitude], 15, { animate: true });
-      try {
-        const rev = await api(`/api/places/reverse?lat=${latitude}&lon=${longitude}`);
-        state.userAddress = rev.address || rev.name || "Your current location";
-        $("location-pill-text").textContent = rev.name ? `${rev.name}` : state.userAddress;
-        if (openSheetIfRequested) {
-          openConfigSheet({ name: state.pendingShortcutLabel || rev.name || "Current Spot", address: state.userAddress, latitude, longitude });
-          state.pendingShortcutLabel = null;
-        }
-      } catch {
-        $("location-pill-text").textContent = "Your current location";
+      if (openSheetIfRequested) {
+        let addr = "Current GPS location";
+        let placeName = state.pendingShortcutLabel || "Current Spot";
+        try {
+          const rev = await api(`/api/places/reverse?lat=${latitude}&lon=${longitude}`);
+          addr = rev.address || addr;
+          if (!state.pendingShortcutLabel && rev.name) placeName = rev.name;
+        } catch {}
+        openConfigSheet({
+          name: placeName,
+          address: addr,
+          latitude,
+          longitude,
+          destinationType: state.pendingShortcutLabel === "Home" ? "Home" : state.pendingShortcutLabel === "Work" ? "Workplace" : "Other",
+        });
+        clearPendingShortcut();
       }
       evaluateStops();
     };
     const onErr = () => {
-      $("location-pill-text").textContent = "Tap the map or search a place";
+      $("location-pill-text").textContent = "GPS off — tap map";
       $("stat-gps").textContent = "Unavailable";
       $("stat-gps").className = "stat-warn";
     };
@@ -288,26 +357,33 @@
     if (state.watchId != null) { navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
     if (state.simTimer != null) { clearInterval(state.simTimer); state.simTimer = null; }
     $("active-trip-banner").classList.add("hidden");
+    const demoBtn = $("settings-demo-move-btn");
+    if (demoBtn) demoBtn.textContent = "Start Demo Move (Test Route)";
+    clearRouteLine();
     state.radarMode = "idle";
   }
 
   function toggleSimulation() {
+    const demoBtn = $("settings-demo-move-btn");
     if (state.simTimer != null) {
       clearInterval(state.simTimer);
       state.simTimer = null;
-      $("trip-sim-btn").textContent = "Sim";
-      $("home-sim-btn").textContent = "Simulate Trip";
+      if (demoBtn) demoBtn.textContent = "Start Demo Move (Test Route)";
+      showToast("Demo move stopped");
       return;
     }
     const target = state.stops.find((s) => s.isArmed);
     if (!target) {
-      showToast("Add and arm a destination first to simulate.");
+      showToast("Add and arm a stop first, then try Demo Move.");
+      switchTab("home");
       openSearch();
       return;
     }
+    switchTab("home");
+    previewPin(target.latitude, target.longitude, target.radiusMeters, false);
     state.triggeredIds.delete(target.id);
-    $("trip-sim-btn").textContent = "Stop";
-    $("home-sim-btn").textContent = "Stop Sim";
+    if (demoBtn) demoBtn.textContent = "Stop Demo Move";
+    showToast(`Demo moving toward ${target.name}…`);
     let step = 0;
     const total = 10;
     const tick = async () => {
@@ -315,18 +391,18 @@
       const lat = target.latitude + 0.016 * (1 - p);
       const lon = target.longitude + 0.008 * (1 - p);
       updateUserDot(lat, lon, 12);
-      map.panTo([lat, lon], { animate: true });
       await evaluateStops();
+      const bounds = L.latLngBounds([[lat, lon], [target.latitude, target.longitude]]);
+      map.fitBounds(bounds, { padding: [80, 140], maxZoom: 15, animate: true });
       step++;
       if (step > total) {
         clearInterval(state.simTimer);
         state.simTimer = null;
-        $("trip-sim-btn").textContent = "Sim";
-        $("home-sim-btn").textContent = "Simulate Trip";
+        if (demoBtn) demoBtn.textContent = "Start Demo Move (Test Route)";
       }
     };
     tick();
-    state.simTimer = setInterval(tick, 1300);
+    state.simTimer = setInterval(tick, 1400);
   }
 
   // -------------------------------------------------------------------------
@@ -339,6 +415,7 @@
     $("view-stops").classList.toggle("hidden", tab !== "stops");
     $("view-settings").classList.toggle("hidden", tab !== "settings");
     $("recenter-gps-btn").classList.toggle("hidden", tab !== "home");
+    $("location-pill").classList.toggle("hidden", tab !== "home");
     if (tab === "home") setTimeout(() => map.invalidateSize(), 100);
   }
   document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
@@ -346,9 +423,19 @@
   $("home-quick-wake").addEventListener("click", () => openSearch());
   $("stops-add-btn").addEventListener("click", () => openSearch());
   $("recenter-gps-btn").addEventListener("click", () => locateMyGps(true));
-  $("home-sim-btn").addEventListener("click", toggleSimulation);
-  $("trip-sim-btn").addEventListener("click", toggleSimulation);
+  $("location-pill").addEventListener("click", () => locateMyGps(true));
+  $("settings-demo-move-btn").addEventListener("click", toggleSimulation);
   $("trip-stop-mon-btn").addEventListener("click", stopMonitoring);
+  $("top-auth-btn").addEventListener("click", () => {
+    if (state.user) switchTab("settings");
+    else openAuthModal();
+  });
+
+  function clearPendingShortcut() {
+    state.pendingShortcutLabel = null;
+    $("search-shortcut-banner")?.classList.add("hidden");
+  }
+  $("cancel-shortcut-btn")?.addEventListener("click", () => clearPendingShortcut());
 
   // -------------------------------------------------------------------------
   // Google Maps–style Full Search Screen + Live Suggestions
@@ -358,12 +445,20 @@
     const inp = $("search-input");
     inp.value = prefill;
     $("clear-search-btn").classList.toggle("hidden", !prefill);
+    const scBanner = $("search-shortcut-banner");
+    if (state.pendingShortcutLabel) {
+      $("search-shortcut-banner-text").textContent = `Search and select your ${state.pendingShortcutLabel} address`;
+      scBanner.classList.remove("hidden");
+    } else {
+      scBanner.classList.add("hidden");
+    }
     renderRecentsInSearch();
     setTimeout(() => inp.focus(), 60);
     if (prefill.length >= 2) runSearch(prefill);
   }
-  function closeSearch() {
+  function closeSearch(preserveShortcut = false) {
     $("search-overlay").classList.add("hidden");
+    if (!preserveShortcut) clearPendingShortcut();
   }
   $("open-search-btn").addEventListener("click", () => openSearch());
   $("close-search-btn").addEventListener("click", closeSearch);
@@ -414,16 +509,17 @@
           </div>
         `;
         btn.addEventListener("click", () => {
+          const scLabel = state.pendingShortcutLabel;
           const item = { name: s.title, address: s.label, latitude: s.lat, longitude: s.lon, destinationType: inferred || "Other" };
           addRecent(item);
-          closeSearch();
+          closeSearch(true);
           previewPin(s.lat, s.lon, state.defaults.radius, true);
           openConfigSheet({
             ...item,
-            name: state.pendingShortcutLabel || item.name,
-            destinationType: state.pendingShortcutLabel === "Home" ? "Home" : state.pendingShortcutLabel === "Work" ? "Workplace" : item.destinationType,
+            name: scLabel || item.name,
+            destinationType: scLabel === "Home" ? "Home" : scLabel === "Work" ? "Workplace" : item.destinationType,
           });
-          state.pendingShortcutLabel = null;
+          clearPendingShortcut();
         });
         wrap.appendChild(btn);
       });
@@ -467,27 +563,34 @@
   }
 
   // Shortcut chips on Home & Search
+  function findShortcutStop(key) {
+    const k = key.toLowerCase();
+    return state.stops.find((s) =>
+      s.name.toLowerCase() === k ||
+      (k === "home" && s.destinationType === "Home") ||
+      (k === "work" && s.destinationType === "Workplace")
+    );
+  }
   document.querySelectorAll(".shortcut-chip, .search-sc-item[data-sc]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.dataset.shortcut || btn.dataset.sc;
-      const existing = state.stops.find((s) => s.name.toLowerCase() === key.toLowerCase());
+      const existing = findShortcutStop(key);
       if (existing) {
         closeSearch();
         previewPin(existing.latitude, existing.longitude, existing.radiusMeters, true);
         openConfigSheet(existing);
       } else if (key === "Metro station" || key === "Station") {
-        state.pendingShortcutLabel = null;
+        clearPendingShortcut();
         openSearch("Metro station");
       } else {
         state.pendingShortcutLabel = key;
         openSearch("");
-        showToast(`Search your ${key} address to save it`);
       }
     });
   });
 
   $("use-current-gps-sc").addEventListener("click", () => {
-    closeSearch();
+    closeSearch(true);
     locateMyGps(true, true);
   });
 
@@ -733,12 +836,23 @@
     $("home-armed-count").textContent = String(armedCount);
     $("stops-summary").textContent = `${armedCount} armed · ${state.stops.length - armedCount} paused`;
 
-    const home = state.stops.find((s) => s.name.toLowerCase() === "home");
-    const work = state.stops.find((s) => s.name.toLowerCase() === "work");
-    $("shortcut-home-sub").textContent = home ? "Saved" : "Set location";
-    $("sc-home-sub").textContent = home ? "Saved" : "Set location";
-    $("shortcut-work-sub").textContent = work ? "Saved" : "Set location";
-    $("sc-work-sub").textContent = work ? "Saved" : "Set location";
+    const home = findShortcutStop("Home");
+    const work = findShortcutStop("Work");
+    $("shortcut-home-sub").textContent = home ? "Saved ✓" : "Set location";
+    $("sc-home-sub").textContent = home ? "Saved ✓" : "Set location";
+    $("shortcut-work-sub").textContent = work ? "Saved ✓" : "Set location";
+    $("sc-work-sub").textContent = work ? "Saved ✓" : "Set location";
+
+    const syncBadge = $("sync-badge");
+    if (syncBadge) {
+      if (state.user) {
+        syncBadge.textContent = "MongoDB Synced";
+        syncBadge.className = "sync-badge cloud";
+      } else {
+        syncBadge.textContent = "Sign in to sync";
+        syncBadge.className = "sync-badge";
+      }
+    }
   }
 
   function renderHomePlaces() {
@@ -866,6 +980,7 @@
     const armed = state.stops.filter((s) => s.isArmed);
     if (!armed.length || !state.userLoc) {
       $("active-trip-banner").classList.add("hidden");
+      clearRouteLine();
       state.radarMode = "idle";
       return;
     }
@@ -887,6 +1002,8 @@
       $("trip-eta").textContent = formatEta(near.etaSeconds);
       $("trip-name").textContent = stop.name;
       state.radarMode = near.status === "INSIDE_RADIUS" ? "inside" : near.status === "APPROACHING" ? "approaching" : "far";
+      previewPin(stop.latitude, stop.longitude, stop.radiusMeters, false);
+      drawRouteLine(state.userLoc.lat, state.userLoc.lon, stop.latitude, stop.longitude);
 
       (res.results || []).forEach((r) => {
         const tag = document.querySelector(`[data-stop-dist="${r.id}"]`);
@@ -1098,15 +1215,19 @@
     showToast("Signed out");
   }
   function updateAuthUi() {
+    const topBtn = $("top-auth-btn");
     if (state.user) {
       $("settings-user-title").textContent = state.user.name;
-      $("settings-user-sub").textContent = state.user.email;
+      $("settings-user-sub").textContent = `${state.user.email} · Synced to MongoDB Atlas`;
       $("settings-auth-btn").textContent = "Sign Out";
+      if (topBtn) topBtn.textContent = state.user.name.split(" ")[0];
     } else {
       $("settings-user-title").textContent = "Sign in to sync stops";
       $("settings-user-sub").textContent = "Save your login & addresses in MongoDB Atlas";
       $("settings-auth-btn").textContent = "Sign In";
+      if (topBtn) topBtn.textContent = "Sign In";
     }
+    renderAllLists();
   }
 
   async function loadStops() {
@@ -1163,6 +1284,12 @@
     }).catch(() => signOut());
   } else {
     state.stops = loadJson(LOCAL_STOPS_KEY, []);
+    updateAuthUi();
     renderAllLists();
+    // Show Sign In prompt once on first visit so users know where MongoDB accounts & saved stops live.
+    if (!sessionStorage.getItem("wakeme_prompted_auth")) {
+      sessionStorage.setItem("wakeme_prompted_auth", "1");
+      setTimeout(() => openAuthModal(), 400);
+    }
   }
 })();

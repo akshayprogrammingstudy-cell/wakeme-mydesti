@@ -128,32 +128,35 @@ body.theme-dark .map-layer .leaflet-tile-pane {
   font-family: inherit;
 }
 .fab-pill.sos { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+.fab-pill.auth { background: var(--primary); color: #fff; border-color: var(--primary); }
 
-/* Floating pickup/location pill over map (Rapido style) */
+/* Compact GPS status pill */
 .location-pill {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 14px;
   top: 66px;
   z-index: 450;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 28px);
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 16px;
+  padding: 7px 14px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .loc-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 4px rgba(15, 157, 88, 0.22);
@@ -164,10 +167,10 @@ body.theme-dark .map-layer .leaflet-tile-pane {
 .fab-gps {
   position: absolute;
   right: 14px;
-  bottom: 356px;
+  top: 66px;
   z-index: 480;
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -177,21 +180,21 @@ body.theme-dark .map-layer .leaflet-tile-pane {
   display: grid;
   place-items: center;
 }
-.fab-gps svg { width: 22px; height: 22px; }
+.fab-gps svg { width: 20px; height: 20px; }
 
-/* Active Trip Monitoring Banner */
+/* Active Trip Banner — cleanly positioned near top, never overlaps bottom sheet */
 .trip-banner {
   position: absolute;
   left: 14px;
-  right: 70px;
-  bottom: 356px;
+  right: 14px;
+  top: 114px;
   z-index: 480;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface);
   border: 1.5px solid var(--primary);
   box-shadow: var(--shadow);
@@ -200,8 +203,34 @@ body.theme-dark .map-layer .leaflet-tile-pane {
 .trip-distance-row { display: flex; align-items: baseline; gap: 8px; }
 .trip-distance-row strong { font-size: 1.05rem; font-weight: 800; }
 .trip-eta { font-size: 0.78rem; font-weight: 600; color: var(--accent); }
-.trip-name { font-size: 0.76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trip-banner-actions { display: flex; gap: 6px; }
+.trip-name { font-size: 0.76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
+.trip-banner-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+.sync-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.sync-badge.cloud {
+  background: rgba(15, 157, 88, 0.14);
+  color: var(--accent);
+}
+
+.shortcut-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 14px 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
 
 /* Home Bottom Sheet (Rapido style!) */
 .bottom-sheet {
@@ -811,8 +840,9 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
     border-radius: 26px;
     box-shadow: var(--shadow);
   }
-  .trip-banner { left: 460px; right: 80px; bottom: 82px; max-width: 420px; }
-  .fab-gps { bottom: 82px; right: 24px; }
+  .trip-banner { left: 460px; right: auto; top: 66px; width: 360px; }
+  .fab-gps { top: 66px; right: 24px; }
+  .location-pill { left: 24px; top: 66px; }
   .full-sheet { left: 50%; transform: translateX(-50%); max-width: 720px; width: 100%; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
   .config-sheet { border-radius: 24px; margin: auto; }
   .modal-backdrop { align-items: center; }
