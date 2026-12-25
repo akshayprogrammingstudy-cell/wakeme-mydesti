@@ -197,37 +197,11 @@ fun LocationAlarmEditorSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Stop / Destination Name") },
-                placeholder = { Text("e.g., Union Station") },
+                label = { Text("Saved Address Label") },
+                placeholder = { Text("e.g., Home, Office, Central Station") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-
-            val suggestedType = suggestLocationType("$name $address")
-            if (suggestedType != null && suggestedType != locationType) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Suggested from your text", style = MaterialTheme.typography.labelLarge)
-                FilterChip(
-                    selected = false,
-                    onClick = { locationType = suggestedType },
-                    label = { Text(suggestedType.label) }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Text("Destination type", style = MaterialTheme.typography.titleMedium)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                LocationType.entries.forEach { type ->
-                    FilterChip(
-                        selected = locationType == type,
-                        onClick = { locationType = type },
-                        label = { Text(type.label) }
-                    )
-                }
-            }
 
             Spacer(modifier = Modifier.height(10.dp))
             Text("Mode of transport", style = MaterialTheme.typography.titleMedium)

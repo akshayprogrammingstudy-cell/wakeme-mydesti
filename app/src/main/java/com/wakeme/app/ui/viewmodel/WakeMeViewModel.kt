@@ -168,6 +168,11 @@ class WakeMeViewModel(application: Application) : AndroidViewModel(application) 
         ContextCompat.startForegroundService(app, intent)
     }
 
+    fun stopActiveAlarm() {
+        AlarmRingingService.stop(app)
+        statusMessage.value = "Alarm stopped"
+    }
+
     @SuppressLint("MissingPermission")
     fun resolveCurrentCoordinates(onResult: (Pair<Double, Double>?, String?) -> Unit) {
         val perms = PermissionHelper.snapshot(app)
@@ -199,57 +204,78 @@ class WakeMeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        val enabledProviders = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER
-        ).filter { provider ->
-            provider in manager.allProviders &&
-                runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+        val enabledProviders = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                LocationManager.FUSED_PROVIDER in manager.allProviders &&
+                runCatching { manager.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false)
+            ) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).forEach { provider ->
+                if (provider in manager.allProviders &&
+                    runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+                ) {
+                    add(provider)
+                }
+            }
         }
         if (enabledProviders.isEmpty()) {
             onResult(null, "Turn on device Location / GPS, or tap the map to choose a spot.")
             return
         }
 
-        // Actively request a fresh single location fix with a timeout.
+        // Race all enabled providers (fused/network/GPS) so indoors locks fast instead of hanging on GPS only.
         viewModelScope.launch {
             val fresh = withTimeoutOrNull(10_000L) {
                 suspendCancellableCoroutine<Location?> { continuation ->
-                    val provider = enabledProviders.first()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        val signal = CancellationSignal()
-                        continuation.invokeOnCancellation { signal.cancel() }
-                        runCatching {
-                            manager.getCurrentLocation(
-                                provider,
-                                signal,
-                                ContextCompat.getMainExecutor(app)
-                            ) { location ->
-                                if (continuation.isActive) continuation.resume(location)
-                            }
-                        }.onFailure {
-                            if (continuation.isActive) continuation.resume(null)
-                        }
-                    } else {
-                        val listener = object : LocationListener {
-                            override fun onLocationChanged(location: Location) {
-                                runCatching { manager.removeUpdates(this) }
-                                if (continuation.isActive) continuation.resume(location)
-                            }
+                    val finished = java.util.concurrent.atomic.AtomicInteger(0)
+                    val total = enabledProviders.size
+                    val signals = mutableListOf<CancellationSignal>()
+                    val listeners = mutableListOf<LocationListener>()
 
-                            @Deprecated("Deprecated in Java")
-                            override fun onStatusChanged(p: String?, status: Int, extras: android.os.Bundle?) = Unit
-                            override fun onProviderEnabled(p: String) = Unit
-                            override fun onProviderDisabled(p: String) = Unit
+                    fun report(location: Location?) {
+                        if (!continuation.isActive) return
+                        if (location != null) {
+                            signals.forEach { runCatching { it.cancel() } }
+                            listeners.forEach { runCatching { manager.removeUpdates(it) } }
+                            continuation.resume(location)
+                        } else if (finished.incrementAndGet() >= total) {
+                            continuation.resume(null)
                         }
-                        continuation.invokeOnCancellation {
-                            runCatching { manager.removeUpdates(listener) }
-                        }
-                        runCatching {
-                            @Suppress("DEPRECATION")
-                            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-                        }.onFailure {
-                            if (continuation.isActive) continuation.resume(null)
+                    }
+
+                    continuation.invokeOnCancellation {
+                        signals.forEach { runCatching { it.cancel() } }
+                        listeners.forEach { runCatching { manager.removeUpdates(it) } }
+                    }
+
+                    enabledProviders.forEach { provider ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val signal = CancellationSignal()
+                            signals.add(signal)
+                            val started = runCatching {
+                                manager.getCurrentLocation(
+                                    provider,
+                                    signal,
+                                    ContextCompat.getMainExecutor(app)
+                                ) { location -> report(location) }
+                            }.isSuccess
+                            if (!started) report(null)
+                        } else {
+                            val listener = object : LocationListener {
+                                override fun onLocationChanged(location: Location) = report(location)
+
+                                @Deprecated("Deprecated in Java")
+                                override fun onStatusChanged(p: String?, status: Int, extras: android.os.Bundle?) = Unit
+                                override fun onProviderEnabled(p: String) = Unit
+                                override fun onProviderDisabled(p: String) = report(null)
+                            }
+                            listeners.add(listener)
+                            val started = runCatching {
+                                @Suppress("DEPRECATION")
+                                manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                            }.isSuccess
+                            if (!started) report(null)
                         }
                     }
                 }
@@ -258,7 +284,7 @@ class WakeMeViewModel(application: Application) : AndroidViewModel(application) 
             if (fallback != null) {
                 onResult(fallback.latitude to fallback.longitude, null)
             } else {
-                onResult(null, "Could not acquire GPS fix yet. Move near a window or tap the map directly.")
+                onResult(null, "Could not acquire GPS fix yet. Enable Location/Wi-Fi or tap the map directly.")
             }
         }
     }

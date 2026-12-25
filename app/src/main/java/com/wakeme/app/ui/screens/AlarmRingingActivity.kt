@@ -300,6 +300,22 @@ private fun AlarmRingingScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Snooze for $snoozeMinutes min")
                 }
+
+                if (challengeType != ChallengeType.NONE) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CoralAlert.copy(alpha = 0.9f))
+                    ) {
+                        Icon(Icons.Outlined.AlarmOff, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Stop Alarm", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }

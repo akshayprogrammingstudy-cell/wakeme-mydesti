@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WakeMe — Smart Destination Radar &amp; Alarm</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="theme-dark">
+  <!-- Ambient Three.js backdrop -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Persistent top STOP bar (visible anytime alarm or preview is playing) -->
+  <div id="top-stop-bar" class="top-stop-bar hidden" role="alert">
+    <div class="top-stop-info">
+      <span class="pulse-dot danger"></span>
+      <strong id="top-stop-title">Alarm ringing</strong>
+      <span id="top-stop-subtitle" class="muted"></span>
+    </div>
+    <div class="top-stop-actions">
+      <button id="top-snooze-btn" class="btn btn-ghost-sm">Snooze 5m</button>
+      <button id="top-stop-btn" class="btn btn-danger">Stop Alarm</button>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar glass">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="14" stroke="url(#grad)" stroke-width="2.5"/>
+            <circle cx="18" cy="18" r="6" fill="url(#grad)" fill-opacity="0.25" stroke="#38bdf8" stroke-width="1.5"/>
+            <path d="M18 10v8l5 3" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="grad" x1="4" y1="4" x2="32" y2="32">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#818cf8"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">WakeMe <span class="badge-pro">3D</span></h1>
+          <p class="brand-sub">Destination Wake-Up Radar</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <span id="pill-mongo" class="pill pill-warn" title="MongoDB Atlas status">MongoDB</span>
+        <span id="pill-java" class="pill pill-muted" title="Java 17 GeoWakeEngine status">Java Geo</span>
+        <span id="pill-gps" class="pill pill-muted" title="Live GPS status">GPS Idle</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="theme-toggle-btn" class="btn btn-ghost" title="Toggle Day/Night theme">Theme</button>
+        <div id="user-chip" class="user-chip hidden">
+          <span id="user-name">User</span>
+          <button id="logout-btn" class="btn btn-ghost-sm">Sign out</button>
+        </div>
+        <button id="open-auth-btn" class="btn btn-primary">Sign In</button>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Grid -->
+    <main class="dashboard">
+      <!-- Left Column: Destination Checker + 3D Radar + Map -->
+      <section class="panel-main">
+        <!-- Hero Destination Checker Card -->
+        <div class="card glass checker-card">
+          <div class="checker-grid">
+            <div class="radar-wrap">
+              <canvas id="radar-canvas"></canvas>
+              <div class="radar-overlay">
+                <span id="checker-status-badge" class="status-chip status-idle">IDLE</span>
+                <div id="checker-distance" class="checker-distance">--</div>
+                <div id="checker-target-name" class="checker-target">No armed destination</div>
+              </div>
+            </div>
+
+            <div class="checker-metrics">
+              <div class="checker-head">
+                <div>
+                  <h2 class="section-title">Live Destination Checker</h2>
+                  <p id="checker-status-text" class="muted">Select or save an address and enable GPS monitoring.</p>
+                </div>
+                <div class="checker-btn-row">
+                  <button id="locate-gps-btn" class="btn btn-secondary">Locate My GPS</button>
+                  <button id="simulate-btn" class="btn btn-ghost" title="Test arrival countdown without moving">Simulate</button>
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-box">
+                  <span class="metric-label">ETA (est.)</span>
+                  <strong id="metric-eta">--</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">GPS Accuracy</span>
+                  <strong id="metric-accuracy">--</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">Armed Stops</span>
+                  <strong id="metric-armed">0</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">Engine</span>
+                  <strong id="metric-engine">Auto</strong>
+                </div>
+              </div>
+
+              <div class="progress-wrap">
+                <div class="progress-head">
+                  <span>Approach progress</span>
+                  <span id="progress-label">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="progress-fill" class="progress-fill" style="width: 0%;"></div>
+                </div>
+              </div>
+
+              <div class="checker-controls">
+                <button id="monitor-toggle-btn" class="btn btn-primary">Start Monitoring</button>
+                <button id="test-alarm-btn" class="btn btn-secondary">Test Alarm</button>
+                <button id="checker-stop-btn" class="btn btn-danger hidden">Stop Alarm</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Map Card -->
+        <div class="card glass map-card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Interactive Destination Map</h2>
+              <p class="muted">Search above or click anywhere on the map to place your stop and live wake radius.</p>
+            </div>
+            <div class="map-head-actions">
+              <span id="map-coords-readout" class="coords-badge">No pin selected</span>
+              <button id="map-center-gps-btn" class="btn btn-ghost-sm">Center GPS</button>
+            </div>
+          </div>
+          <div id="leaflet-map" class="leaflet-map"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Save Address Form + Saved Addresses List -->
+      <aside class="panel-side">
+        <!-- Save Address & Music Card -->
+        <div class="card glass form-card">
+          <div class="card-head">
+            <h2 id="form-title" class="section-title">Save Address</h2>
+            <button id="form-reset-btn" class="btn btn-ghost-sm hidden">Cancel edit</button>
+          </div>
+
+          <form id="address-form" autocomplete="off">
+            <input type="hidden" id="editing-id" value="" />
+
+            <label class="field">
+              <span>Address / Place Search</span>
+              <div class="autocomplete-wrap">
+                <input
+                  id="place-search-input"
+                  type="text"
+                  placeholder="Type station, landmark, or street name…"
+                />
+                <span id="search-spinner" class="spinner hidden"></span>
+                <div id="suggestions-list" class="suggestions-list hidden"></div>
+              </div>
+              <small id="search-hint" class="hint">Suggestions appear as you type (Photon + OpenStreetMap).</small>
+            </label>
+
+            <label class="field">
+              <span>Save As (Label)</span>
+              <input id="label-input" type="text" placeholder="e.g., Home, Office, Central Station" required />
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                <span>Latitude</span>
+                <input id="lat-input" type="number" step="any" placeholder="12.9716" required />
+              </label>
+              <label class="field">
+                <span>Longitude</span>
+                <input id="lon-input" type="number" step="any" placeholder="77.5946" required />
+              </label>
+            </div>
+
+            <div class="field">
+              <div class="label-split">
+                <span>Wake-Up Radius</span>
+                <strong id="radius-value">500 m</strong>
+              </div>
+              <input id="radius-slider" type="range" min="100" max="5000" step="50" value="500" />
+            </div>
+
+            <label class="field">
+              <span>Transport Mode</span>
+              <div class="mode-pills" id="mode-pills">
+                <button type="button" class="mode-pill" data-mode="WALKING">Walk</button>
+                <button type="button" class="mode-pill" data-mode="CYCLING">Cycle</button>
+                <button type="button" class="mode-pill active" data-mode="BUS">Bus</button>
+                <button type="button" class="mode-pill" data-mode="CAR">Car</button>
+                <button type="button" class="mode-pill" data-mode="TRAIN">Train</button>
+              </div>
+            </label>
+
+            <!-- Alarm Music Selector -->
+            <div class="field">
+              <span>Wake-Up Music</span>
+              <div class="audio-tabs">
+                <button type="button" class="audio-tab active" data-audio="default">Chime</button>
+                <button type="button" class="audio-tab" data-audio="upload">Upload Folder</button>
+                <button type="button" class="audio-tab" data-audio="spotify">Spotify Song</button>
+              </div>
+
+              <!-- Upload from folder panel -->
+              <div id="audio-panel-upload" class="audio-panel hidden">
+                <div class="upload-row">
+                  <label class="btn btn-secondary file-btn">
+                    Choose Audio File
+                    <input id="audio-file-input" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" hidden />
+                  </label>
+                  <button type="button" id="preview-audio-btn" class="btn btn-ghost-sm">Preview</button>
+                </div>
+                <select id="uploaded-audio-select" class="select-input">
+                  <option value="">Select uploaded song…</option>
+                </select>
+                <small id="upload-status" class="hint">Upload MP3, WAV, OGG, or M4A to auto-play on arrival.</small>
+              </div>
+
+              <!-- Spotify song panel -->
+              <div id="audio-panel-spotify" class="audio-panel hidden">
+                <div class="spotify-search-row">
+                  <input id="spotify-query-input" type="text" placeholder="Type song name or paste Spotify link…" />
+                  <button type="button" id="spotify-search-btn" class="btn btn-secondary">Find</button>
+                </div>
+                <div id="spotify-results" class="spotify-results hidden"></div>
+                <input id="spotify-track-name" type="hidden" />
+                <input id="spotify-track-url" type="hidden" />
+                <div id="spotify-selected" class="spotify-selected hidden"></div>
+                <small class="hint">
+                  Spotify policy restricts silent background alarm auto-play; we save your song and launch Spotify on arrival. For guaranteed auto-play, use Upload Folder.
+                </small>
+              </div>
+            </div>
+
+            <button type="submit" id="save-address-btn" class="btn btn-primary btn-block">
+              Save &amp; Arm Address
+            </button>
+          </form>
+        </div>
+
+        <!-- Saved Addresses List -->
+        <div class="card glass list-card">
+          <div class="card-head">
+            <h2 class="section-title">Saved Addresses</h2>
+            <span id="saved-count" class="badge-count">0</span>
+          </div>
+          <div id="saved-list" class="saved-list">
+            <div class="empty-state">Sign in to save and sync your destinations in MongoDB Atlas.</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Full-Screen Arrival Alarm Modal -->
+  <div id="alarm-modal" class="alarm-modal hidden" role="dialog" aria-modal="true">
+    <div class="alarm-modal-card glass">
+      <div class="alarm-beacon">
+        <span class="beacon-ring"></span>
+        <span class="beacon-core">!</span>
+      </div>
+      <h2 id="alarm-modal-title">You're Arriving!</h2>
+      <p id="alarm-modal-subtitle" class="muted">Entered destination wake zone</p>
+      <div id="alarm-song-badge" class="song-badge hidden"></div>
+      <div class="alarm-modal-actions">
+        <a id="alarm-open-spotify" class="btn btn-spotify hidden" target="_blank" rel="noopener">Open Song in Spotify</a>
+        <button id="alarm-snooze-btn" class="btn btn-secondary btn-lg">Snooze 5 min</button>
+        <button id="alarm-stop-btn" class="btn btn-danger btn-lg">STOP ALARM</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (Login / Sign Up stored in MongoDB Atlas) -->
+  <div id="auth-modal" class="auth-modal hidden" role="dialog" aria-modal="true">
+    <div class="auth-card glass">
+      <div class="card-head">
+        <h2 id="auth-title" class="section-title">Sign In to WakeMe</h2>
+        <button id="close-auth-btn" class="btn btn-ghost-sm">Close</button>
+      </div>
+      <p class="muted">Your login and saved addresses are securely stored in MongoDB Atlas.</p>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-mode="login">Login</button>
+        <button type="button" class="auth-tab" data-mode="register">Create Account</button>
+      </div>
+
+      <form id="auth-form">
+        <label id="auth-name-field" class="field hidden">
+          <span>Full Name</span>
+          <input id="auth-name-input" type="text" placeholder="Your name" />
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input id="auth-email-input" type="email" placeholder="you@example.com" required />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="auth-password-input" type="password" placeholder="At least 6 characters" required />
+        </label>
+        <p id="auth-error" class="form-error hidden"></p>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Audio element for uploaded songs -->
+  <audio id="alarm-audio-player" loop preload="auto"></audio>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

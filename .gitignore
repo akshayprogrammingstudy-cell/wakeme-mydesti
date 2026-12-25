@@ -22,3 +22,14 @@ build-log.txt
 *.jks
 *.keystore
 keystore.properties
+
+# WakeMe v2 secrets, uploads & build caches
+.env
+wakeme-v2/backend/.env
+wakeme-v2/backend/uploads/
+wakeme-v2/backend/__pycache__/
+wakeme-v2/backend/.venv/
+**/__pycache__/
+*.pyc
+wakeme-v2/java-service/out/
+*.class

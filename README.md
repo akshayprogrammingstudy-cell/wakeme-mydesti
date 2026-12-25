@@ -4,10 +4,14 @@ WakeMe is a native Android app that wakes commuters near a saved destination. It
 
 ## Download & Install (APK)
 
-- **[Download WakeMe-debug.apk (v1.0.0)](https://github.com/akshayprogrammingstudy-cell/wakeme-mydesti/releases/download/v1.0.0/WakeMe-debug.apk)**
-- [View Release v1.0.0 on GitHub](https://github.com/akshayprogrammingstudy-cell/wakeme-mydesti/releases/tag/v1.0.0)
+- **[Download WakeMe-debug.apk (v1.1.0 — Fixed Stop Alarm + GPS + Suggestions)](https://github.com/akshayprogrammingstudy-cell/wakeme-mydesti/releases/download/v1.1.0/WakeMe-debug.apk)**
+- [View Release v1.1.0 on GitHub](https://github.com/akshayprogrammingstudy-cell/wakeme-mydesti/releases/tag/v1.1.0)
 
 Open the downloaded APK on your Android device (Android 8.0+), and allow installing from unknown sources if prompted.
+
+## WakeMe v2 (Python + Java 17 + Three.js + MongoDB Atlas)
+
+See [wakeme-v2/README.md](wakeme-v2/README.md) for the full-stack 3D destination radar web app with MongoDB Atlas authentication & saved addresses, Photon/Nominatim autocomplete, Java 17 GeoWakeEngine, uploaded alarm audio, and Spotify track helper.
 
 ## Build
 

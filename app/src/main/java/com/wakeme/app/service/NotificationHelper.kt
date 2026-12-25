@@ -108,7 +108,7 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
+        return NotificationCompat.Builder(context, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_notification_alarm)
             .setContentTitle(title)
             .setContentText(subtitle)
@@ -119,13 +119,9 @@ object NotificationHelper {
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
-        if (challengeName == com.wakeme.app.domain.model.ChallengeType.NONE.name) {
-            builder.addAction(0, "Dismiss", dismissPendingIntent)
-        }
-
-        builder.addAction(0, "Snooze ${snoozeMinutes}m", snoozePendingIntent)
-
-        return builder.build()
+            .addAction(0, "Stop Alarm", dismissPendingIntent)
+            .addAction(0, "Snooze ${snoozeMinutes}m", snoozePendingIntent)
+            .build()
     }
 
     fun buildTrackingNotification(
